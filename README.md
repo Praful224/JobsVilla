@@ -101,6 +101,31 @@ Open:
 
 PostgreSQL is intentionally not published to the host in `docker-compose.yml`. The backend still reaches it through the internal Docker hostname `db`. If you expose port `5432` in cloud workspaces such as Codespaces, their port scanners may hit the database with HTTP traffic and PostgreSQL will log `invalid length of startup packet`; that message is noisy but not an app crash.
 
+## Development Workflow
+
+Use a dev branch for active work:
+
+```bash
+git switch -c codex/dev-backend-workflow
+```
+
+Start the stack:
+
+```bash
+docker compose up --build
+```
+
+Then use the app in this order:
+
+1. Open `http://localhost:3000/register`.
+2. Create an account with the `Admin` role.
+3. Go to `http://localhost:3000/admin`.
+4. Create a job from the admin form.
+5. Open `http://localhost:3000/jobs` and refresh the jobs list.
+6. Open the created job card to verify the detail page.
+
+The frontend calls `/api/...` on the same Next.js origin. Next.js proxies those requests to the FastAPI container through `BACKEND_INTERNAL_URL=http://backend:8000`, which keeps the setup working in GitHub Codespaces port previews.
+
 Seed the backend after containers are up:
 
 ```bash

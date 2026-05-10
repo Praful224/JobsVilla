@@ -15,6 +15,20 @@ export type Job = {
   requirements: string[];
 };
 
+export type BackendJob = {
+  id: number;
+  company: string;
+  role: string;
+  description: string;
+  skills: string[];
+  location: string;
+  experience: string;
+  salary: string;
+  apply_link: string;
+  work_mode: "Remote" | "Hybrid" | "Onsite" | string;
+  created_at: string;
+};
+
 export type JobCategory = {
   name: string;
   count: number;
