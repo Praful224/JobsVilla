@@ -1,10 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Filter, MapPin, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Filter, MapPin, RefreshCcw, Search, SlidersHorizontal } from "lucide-react";
 import { JobCard } from "@/components/job-card";
 import { SiteNav } from "@/components/site-nav";
-import { jobs } from "@/lib/jobs";
+import { apiFetch } from "@/lib/api";
+import { mapBackendJob } from "@/lib/job-mappers";
+import { jobs as sampleJobs } from "@/lib/jobs";
+import type { BackendJob, Job } from "@/types/job";
 
 const skills = ["All skills", "AWS", "Docker", "Kubernetes", "React", "TypeScript", "SIEM", "Terraform"];
 const modes = ["All modes", "Remote", "Hybrid", "Onsite"];
@@ -15,18 +18,47 @@ export default function JobsPage() {
   const [skill, setSkill] = useState("All skills");
   const [mode, setMode] = useState("All modes");
   const [exp, setExp] = useState("Any experience");
+  const [location, setLocation] = useState("");
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function loadJobs() {
+    setIsLoading(true);
+    setMessage(null);
+
+    try {
+      const params = new URLSearchParams();
+      if (skill !== "All skills") params.set("skill", skill);
+      if (exp !== "Any experience") params.set("experience", exp);
+      if (location.trim()) params.set("location", location.trim());
+
+      const response = await apiFetch<BackendJob[]>(`/jobs${params.toString() ? `?${params}` : ""}`, {
+        cache: "no-store"
+      });
+      setJobs(response.map(mapBackendJob));
+    } catch (error) {
+      setJobs(sampleJobs);
+      setMessage(error instanceof Error ? `Showing sample jobs: ${error.message}` : "Showing sample jobs.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadJobs();
+  }, [skill, exp]);
 
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
       const text = `${job.role} ${job.company} ${job.location} ${job.skills.join(" ")}`.toLowerCase();
       const matchesQuery = text.includes(query.toLowerCase());
-      const matchesSkill = skill === "All skills" || job.skills.includes(skill);
       const matchesMode = mode === "All modes" || job.workMode === mode;
-      const matchesExperience = exp === "Any experience" || job.experience === exp;
+      const matchesLocation = !location.trim() || job.location.toLowerCase().includes(location.toLowerCase());
 
-      return matchesQuery && matchesSkill && matchesMode && matchesExperience;
+      return matchesQuery && matchesMode && matchesLocation;
     });
-  }, [query, skill, mode, exp]);
+  }, [jobs, query, mode, location]);
 
   return (
     <main className="min-h-screen bg-background">
@@ -38,11 +70,11 @@ export default function JobsPage() {
             <div>
               <h1 className="text-4xl font-black text-white">Find verified tech jobs</h1>
               <p className="mt-3 max-w-2xl text-slate-400">
-                Search, filter, save, and apply to curated roles across DevOps, cloud, frontend, backend, AI/ML, data, and cybersecurity.
+                Search, filter, save, and apply to roles posted through the JobsVilla backend.
               </p>
             </div>
             <div className="rounded-md border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300">
-              {filteredJobs.length} roles available
+              {isLoading ? "Loading roles..." : `${filteredJobs.length} roles available`}
             </div>
           </div>
         </div>
@@ -79,6 +111,9 @@ export default function JobsPage() {
                 Location
               </span>
               <input
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                onBlur={() => void loadJobs()}
                 className="h-11 w-full rounded-md border border-white/10 bg-slate-950/60 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-primaryBlue/40"
                 placeholder="Remote, Bengaluru, Hyderabad"
               />
@@ -88,30 +123,28 @@ export default function JobsPage() {
 
         <div>
           <div className="mb-5 flex flex-col justify-between gap-3 rounded-lg border border-white/10 bg-white/5 p-3 sm:flex-row sm:items-center">
-            <p className="text-sm text-slate-300">Sorted by newest postings</p>
-            <select className="h-10 rounded-md border border-white/10 bg-slate-950 px-3 text-sm text-white">
-              <option>Newest first</option>
-              <option>Salary high to low</option>
-              <option>Experience low to high</option>
-            </select>
+            <p className="text-sm text-slate-300">{message ?? "Sorted by newest postings"}</p>
+            <button
+              onClick={() => void loadJobs()}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-white/10 px-3 text-sm font-semibold text-white hover:border-primaryBlue"
+            >
+              <RefreshCcw className="h-4 w-4" />
+              Refresh
+            </button>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
-            {filteredJobs.map((job) => (
-              <JobCard key={job.id} job={job} />
-            ))}
-          </div>
-
-          <div className="mt-8 flex items-center justify-center gap-2">
-            {[1, 2, 3].map((page) => (
-              <button
-                key={page}
-                className="grid h-10 w-10 place-items-center rounded-md border border-white/10 text-sm font-bold text-slate-300 hover:border-primaryBlue hover:text-white"
-              >
-                {page}
-              </button>
-            ))}
-          </div>
+          {filteredJobs.length > 0 ? (
+            <div className="grid gap-4 xl:grid-cols-2">
+              {filteredJobs.map((job) => (
+                <JobCard key={job.id} job={job} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-lg border border-white/10 bg-panel p-8 text-center">
+              <p className="text-lg font-bold text-white">No jobs yet</p>
+              <p className="mt-2 text-sm text-slate-400">Create your first job from the admin dashboard.</p>
+            </div>
+          )}
         </div>
       </section>
     </main>
